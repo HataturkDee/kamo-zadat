@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Kámo – Zadat</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff); --text: var(--tg-theme-text-color, #111);
+    --hint: var(--tg-theme-hint-color, #888); --btn: var(--tg-theme-button-color, #2481cc);
+    --btn-text: var(--tg-theme-button-text-color, #fff); --sec: var(--tg-theme-secondary-bg-color, #f1f1f4);
+    --err: var(--tg-theme-destructive-text-color, #d33);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 12px 14px 90px; background: var(--bg); color: var(--text);
+    font: 16px/1.35 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  .tabs { display: flex; gap: 6px; background: var(--sec); padding: 4px; border-radius: 12px; margin-bottom: 14px; }
+  .tabs button { flex: 1; border: 0; padding: 10px; border-radius: 9px; font-size: 16px; background: transparent; color: var(--text); }
+  .tabs button.on { background: var(--bg); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  label { display: block; font-size: 13px; color: var(--hint); margin: 12px 0 5px; text-transform: uppercase; letter-spacing: .03em; }
+  input, textarea { width: 100%; font: inherit; color: var(--text); background: var(--sec); border: 1px solid transparent;
+    border-radius: 10px; padding: 11px 12px; outline: none; }
+  input:focus, textarea:focus { border-color: var(--btn); }
+  textarea { resize: none; min-height: 64px; }
+  .row { display: flex; gap: 10px; } .row > div { flex: 1; min-width: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { border: 1px solid var(--hint); background: transparent; color: var(--text); border-radius: 18px;
+    padding: 7px 12px; font-size: 14px; }
+  .chip.on { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
+  .seg { display: flex; background: var(--sec); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; color: var(--text); padding: 9px 4px; border-radius: 8px; font-size: 14px; }
+  .seg button.on { background: var(--btn); color: var(--btn-text); }
+  .dny { display: flex; gap: 5px; margin-top: 8px; } .dny .chip { flex: 1; padding: 8px 0; text-align: center; }
+  .nahled { margin-top: 16px; padding: 10px 12px; background: var(--sec); border-radius: 10px; font-size: 14px; min-height: 40px; }
+  .chyba { color: var(--err); }
+  #odeslat { position: fixed; left: 14px; right: 14px; bottom: 14px; border: 0; border-radius: 12px; padding: 15px;
+    font-size: 17px; font-weight: 600; background: var(--btn); color: var(--btn-text); }
+  #odeslat:disabled { opacity: .45; }
+  .skryt { display: none !important; }
+  .mimo { padding: 30px 10px; text-align: center; color: var(--hint); }
+</style>
+</head>
+<body>
+<div class="tabs"><button id="tP" class="on">⏰ Připomínka</button><button id="tN">🛒 Nákup</button></div>
+
+<section id="fP">
+  <label for="pText">Co připomenout</label>
+  <textarea id="pText" maxlength="300" placeholder="např. zavolat instalatérovi"></textarea>
+  <label>Rychle</label>
+  <div class="chips" id="rychle"></div>
+  <div class="row">
+    <div><label for="pDatum">Datum</label><input type="date" id="pDatum"></div>
+    <div><label for="pCas">Čas</label><input type="time" id="pCas"></div>
+  </div>
+  <label>Opakování</label>
+  <div class="seg" id="opak">
+    <button data-v="" class="on">Jednou</button><button data-v="denne">Denně</button><button data-v="tydne">Týdně</button><button data-v="mesicne">Měsíčně</button>
+  </div>
+  <div class="dny skryt" id="dny"></div>
+</section>
+
+<section id="fN" class="skryt">
+  <label for="nObchod">Obchod</label>
+  <input id="nObchod" list="obchody" maxlength="40" autocomplete="off" placeholder="např. Lidl">
+  <datalist id="obchody"></datalist>
+  <div class="chips" id="obchodyChips" style="margin-top:8px"></div>
+  <div class="row">
+    <div><label for="nCastka">Částka (Kč)</label><input id="nCastka" inputmode="decimal" maxlength="10" placeholder="0,00"></div>
+    <div><label for="nDatum">Datum</label><input type="date" id="nDatum"></div>
+  </div>
+  <label>Kategorie</label>
+  <div class="seg" id="kat"><button data-v="auto" class="on">Podle obchodu</button><button data-v="dom">Domácnost</button><button data-v="byt">Byt</button></div>
+  <label>Kdo platil</label>
+  <div class="seg" id="kdo"><button data-v="ja" class="on">Já</button><button data-v="druhy" id="kdoDruhy">Partnerka</button></div>
+</section>
+
+<div class="nahled" id="nahled"></div>
+<button id="odeslat" disabled>Odeslat Kámovi</button>
+
+<script>
+(function () {
+  'use strict';
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var vTelegramu = !!(tg && tg.initData !== undefined && tg.platform && tg.platform !== 'unknown');
+  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+  var $ = function (id) { return document.getElementById(id); };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var isoD = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  var isoT = function (d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  var DNY = ['po', 'út', 'st', 'čt', 'pá', 'so', 'ne'];
+  var KD = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
+  var stav = { tab: 'p', opak: '', dny: [], kat: 'auto', kdo: 'ja' };
+
+  // seznam obchodů a jméno z odkazu (?v=1&e=…&o=LIDL|BILLA) – ve stránce samotné žádná osobní data nejsou
+  var obchody = [], q = null, hq = null;
+  try { q = new URLSearchParams(location.search); } catch (e) {}
+  try { hq = new URLSearchParams(location.hash.slice(1)); } catch (e) {}
+  var param = function (k) { return (q && q.get(k)) || (hq && hq.get(k)) || ''; };
+  var jmeno = param('e').replace(/[^\p{L} -]/gu, '').slice(0, 20);
+  if (jmeno) $('kdoDruhy').textContent = jmeno;
+  try {
+    obchody = param('o').split('|').map(function (s) { return s.trim(); }).filter(function (s) { return s && s.length <= 25; }).slice(0, 60);
+  } catch (e) {}
+  var hezky = function (s) { return s.length <= 5 ? s : s.charAt(0) + s.slice(1).toLowerCase(); };
+  obchody.forEach(function (o, i) {
+    var op = document.createElement('option'); op.value = hezky(o); $('obchody').appendChild(op);
+    if (i < 8) { var b = document.createElement('button'); b.className = 'chip'; b.textContent = hezky(o);
+      b.onclick = function () { $('nObchod').value = hezky(o); obnov(); $('nCastka').focus(); }; $('obchodyChips').appendChild(b); }
+  });
+
+  // výchozí hodnoty
+  var ted = new Date();
+  var zaHod = new Date(ted.getTime() + 3600000); zaHod.setMinutes(0, 0, 0); if (zaHod - ted < 30 * 60000) zaHod = new Date(zaHod.getTime() + 3600000);
+  $('pDatum').value = isoD(zaHod); $('pCas').value = isoT(zaHod); $('pDatum').min = isoD(ted);
+  $('nDatum').value = isoD(ted); $('nDatum').max = isoD(ted);
+  var min60 = new Date(ted.getTime() - 60 * 864e5); $('nDatum').min = isoD(min60);
+
+  // rychlé volby
+  var dnes = function (h, m) { var d = new Date(); d.setHours(h, m, 0, 0); return d; };
+  var zitra = function (h, m) { var d = dnes(h, m); d.setDate(d.getDate() + 1); return d; };
+  var RYCHLE = [
+    ['Za 30 min', function () { var d = new Date(Date.now() + 30 * 60000); d.setSeconds(0, 0); return d; }],
+    ['Za hodinu', function () { var d = new Date(Date.now() + 60 * 60000); d.setSeconds(0, 0); return d; }],
+    ['Dnes 17:00', function () { return dnes(17, 0); }],
+    ['Dnes 20:00', function () { return dnes(20, 0); }],
+    ['Zítra 8:00', function () { return zitra(8, 0); }],
+    ['Zítra 17:00', function () { return zitra(17, 0); }]
+  ];
+  RYCHLE.forEach(function (r) {
+    var d0 = r[1](); if (d0 <= new Date()) return;   // dnešní čas, který už prošel, nenabízet
+    var b = document.createElement('button'); b.className = 'chip'; b.textContent = r[0];
+    b.onclick = function () { var d = r[1](); $('pDatum').value = isoD(d); $('pCas').value = isoT(d); haptic(); obnov(); };
+    $('rychle').appendChild(b);
+  });
+
+  // dny v týdnu
+  DNY.forEach(function (n, i) {
+    var b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.dataset.v = i + 1;
+    b.onclick = function () { var v = i + 1, k = stav.dny.indexOf(v); if (k >= 0) stav.dny.splice(k, 1); else stav.dny.push(v); obnov(); };
+    $('dny').appendChild(b);
+  });
+  var denTydne = function (s) { var d = new Date(s + 'T12:00:00'); return ((d.getDay() + 6) % 7) + 1; };
+
+  function seg(id, klic, poZmene) {
+    Array.prototype.forEach.call($(id).querySelectorAll('button'), function (b) {
+      b.onclick = function () {
+        stav[klic] = b.dataset.v;
+        Array.prototype.forEach.call($(id).querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+        if (poZmene) poZmene(); haptic(); obnov();
+      };
+    });
+  }
+  seg('opak', 'opak', function () { if (stav.opak === 'tydne' && !stav.dny.length && $('pDatum').value) stav.dny = [denTydne($('pDatum').value)]; });
+  seg('kat', 'kat'); seg('kdo', 'kdo');
+
+  function tab(t) {
+    stav.tab = t; $('tP').classList.toggle('on', t === 'p'); $('tN').classList.toggle('on', t === 'n');
+    $('fP').classList.toggle('skryt', t !== 'p'); $('fN').classList.toggle('skryt', t !== 'n'); obnov();
+  }
+  $('tP').onclick = function () { tab('p'); }; $('tN').onclick = function () { tab('n'); };
+  ['pText', 'pDatum', 'pCas', 'nObchod', 'nCastka', 'nDatum'].forEach(function (id) { $(id).addEventListener('input', obnov); $(id).addEventListener('change', obnov); });
+
+  function haptic() { try { tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); } catch (e) {} }
+  var cista = function (s) { return String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim(); };
+  var hezkeDatum = function (s) { var d = new Date(s + 'T12:00:00'); return KD[d.getDay()] + ' ' + d.getDate() + '. ' + (d.getMonth() + 1) + '.'; };
+  var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+
+  // sestaví data k odeslání, nebo vrátí chybu
+  function sestav() {
+    if (stav.tab === 'p') {
+      var text = cista($('pText').value).slice(0, 300), d = $('pDatum').value, c = $('pCas').value;
+      if (!text) return { chyba: 'Napiš, co ti mám připomenout.' };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{2}:\d{2}$/.test(c)) return { chyba: 'Vyber datum a čas.' };
+      var kdy = d + 'T' + c, opak = null, popis;
+      if (stav.opak === '') {
+        if (new Date(kdy) <= new Date()) return { chyba: 'Ten čas už prošel.' };
+        popis = '⏰ ' + hezkeDatum(d) + ' v ' + c;
+      } else if (stav.opak === 'denne') { opak = { typ: 'denne' }; popis = '🔁 každý den v ' + c + ' (od ' + hezkeDatum(d) + ')'; }
+      else if (stav.opak === 'tydne') {
+        if (!stav.dny.length) return { chyba: 'Vyber aspoň jeden den v týdnu.' };
+        var dny = stav.dny.slice().sort(); opak = { typ: 'tydne', dny: dny };
+        popis = '🔁 každý týden ' + dny.map(function (x) { return DNY[x - 1]; }).join(', ') + ' v ' + c;
+      } else { var den = +d.slice(8, 10); opak = { typ: 'mesicne' }; popis = '🔁 každého ' + den + '. v měsíci v ' + c + (den >= 29 ? ' (v kratších měsících poslední den)' : ''); }
+      return { data: { v: 1, t: 'p', text: text, kdy: kdy, opak: opak }, nahled: popis + ' – ' + text };
+    }
+    var obchod = cista($('nObchod').value).slice(0, 40), castka = $('nCastka').value.replace(/\s/g, '').replace(',', '.'), datum = $('nDatum').value;
+    if (!obchod) return { chyba: 'Vyber nebo napiš obchod.' };
+    if (!/^\d{1,6}([.]\d{1,2})?$/.test(castka) || !(+castka > 0) || +castka > 100000) return { chyba: 'Zadej částku, např. 320 nebo 320,50.' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) datum = isoD(new Date());
+    if (datum > isoD(new Date())) return { chyba: 'Datum nákupu nemůže být v budoucnu.' };
+    var radek = (stav.kdo === 'druhy' ? (jmeno ? jmeno.toLowerCase() : 'partnerka') + ' ' : '') + (stav.kat === 'dom' ? 'dom ' : stav.kat === 'byt' ? 'byt ' : '') + obchod + ' ' + castka.replace('.', ',') + (datum !== isoD(new Date()) ? ' ' + (+datum.slice(8, 10)) + '.' + (+datum.slice(5, 7)) + '.' : '') + ' Kč';
+    return { data: { v: 1, t: 'n', obchod: obchod, castka: castka, kat: stav.kat, druhy: stav.kdo === 'druhy', datum: datum }, nahled: '🛒 Dránovi: ' + radek };
+  }
+
+  function obnov() {
+    Array.prototype.forEach.call($('dny').children, function (b) { b.classList.toggle('on', stav.dny.indexOf(+b.dataset.v) >= 0); });
+    $('dny').classList.toggle('skryt', stav.opak !== 'tydne');
+    var r = sestav();
+    $('nahled').innerHTML = r.chyba ? '<span class="chyba">' + esc(r.chyba) + '</span>' : esc(r.nahled);
+    $('odeslat').disabled = !!r.chyba || !vTelegramu;
+  }
+
+  var odeslano = false;
+  $('odeslat').onclick = function () {
+    var r = sestav(); if (r.chyba || odeslano) return;
+    var s = JSON.stringify(r.data);
+    if (new Blob([s]).size > 4000) { $('nahled').innerHTML = '<span class="chyba">Moc dlouhý text.</span>'; return; }
+    odeslano = true; $('odeslat').disabled = true;
+    try { tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('success'); } catch (e) {}
+    var nejde = function () { odeslano = false; obnov(); $('nahled').innerHTML = '<span class="chyba">Odeslat nejde. Otevři formulář tlačítkem ✍️ Zadat dole v chatu s Kámem.</span>'; };
+    try { tg.sendData(s); setTimeout(nejde, 3000); } catch (e) { nejde(); }   // po odeslání se okno zavře; když ne, otevřené jinak
+  };
+
+  if (!vTelegramu) {
+    document.body.insertAdjacentHTML('afterbegin', '<div class="mimo">Tahle stránka funguje jen v Telegramu, přes tlačítko ✍️ Zadat v chatu s Kámem.</div>');
+  }
+  obnov(); $('pText').focus();
+})();
+</script>
+</body>
+</html>
