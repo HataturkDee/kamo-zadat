@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Kámo – e-mail</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: Canvas; color: CanvasText; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  .pole { font-size: 13px; opacity: .65; text-transform: uppercase; letter-spacing: .03em; margin: 14px 0 4px; }
+  .hodnota { padding: 10px 12px; border-radius: 10px; background: rgba(127,127,127,.13); white-space: pre-wrap; word-break: break-word; }
+  .prazdne { opacity: .6; font-style: italic; }
+  button { width: 100%; margin-top: 14px; padding: 14px; font: inherit; font-weight: 600; border: 0; border-radius: 12px; background: #2481cc; color: #fff; }
+  button.vedlejsi { background: rgba(127,127,127,.2); color: CanvasText; font-weight: 500; }
+  .pozn { font-size: 13px; opacity: .65; margin-top: 16px; }
+  .chyba { color: #d33; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>✉️ E-mail od Káma</h1>
+<div id="obsah"></div>
+<p class="pozn">Nic se neodešle samo. Tlačítko otevře tvoji poštu s vyplněným e-mailem, zkontroluješ ho a odešleš sám. Text e-mailu je jen v odkazu (za #), na server se neposílá a nikde se neukládá.</p>
+<script>
+(function () {
+  var p = new URLSearchParams(location.hash.slice(1));
+  var to = (p.get('to') || '').trim(), su = p.get('su') || '', body = p.get('body') || '';
+  var EMAIL = /^[^\s@<>()",;:\\\[\]]+@[^\s@<>()",;:\\\[\]]+\.[A-Za-z]{2,}$/;
+  var adresy = to ? to.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+  var platne = adresy.length <= 3 && adresy.every(function (a) { return EMAIL.test(a) && a.length <= 120; });
+  var o = document.getElementById('obsah');
+  function pole(nazev, hodnota, prazdne) {
+    var l = document.createElement('div'); l.className = 'pole'; l.textContent = nazev; o.appendChild(l);
+    var v = document.createElement('div'); v.className = 'hodnota' + (hodnota ? '' : ' prazdne'); v.textContent = hodnota || prazdne; o.appendChild(v);
+  }
+  if (!platne || (!su && !body)) {
+    var e = document.createElement('p'); e.className = 'chyba'; e.textContent = 'Tenhle odkaz nevypadá jako e-mail od Káma. Nic neotvírám.'; o.appendChild(e); return;
+  }
+  pole('Komu', adresy.join(', '), 'nevyplněno – doplníš v poště');
+  pole('Předmět', su, '(bez předmětu)');
+  pole('Text', body, '(prázdný)');
+  var b = document.createElement('button'); b.textContent = '✉️ Otevřít v poště';
+  b.onclick = function () {
+    location.href = 'mailto:' + adresy.join(',') + '?subject=' + encodeURIComponent(su) + '&body=' + encodeURIComponent(body);
+  };
+  o.appendChild(b);
+  var k = document.createElement('button'); k.className = 'vedlejsi'; k.textContent = '📋 Zkopírovat text';
+  k.onclick = function () {
+    var t = body;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { k.textContent = '✅ Zkopírováno'; }, function () { k.textContent = 'Kopírování se nepovedlo, označ text ručně'; });
+    else k.textContent = 'Kopírování tu nejde, označ text ručně';
+  };
+  o.appendChild(k);
+})();
+</script>
+</body>
+</html>
